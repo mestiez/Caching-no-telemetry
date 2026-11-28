@@ -161,7 +161,6 @@ namespace Caching
         internal long _expirationCount = 0;
 
         internal string _Name = CacheTelemetryNames.DefaultCacheName;
-        internal ActivityContext _CreationContext = default;
         internal long _LockWaiting = 0;
         internal long _LastSweepSuccessTicks = 0;
 
@@ -634,13 +633,7 @@ namespace Caching
         #endregion
 
         #region Private-Methods
-
-        private TagList CacheTags()
-        {
-            TagList tags = new TagList();
-            return tags;
-        }
-
+        
         private static string Outcome(Exception exception)
         {
             return exception is OperationCanceledException

@@ -257,7 +257,7 @@ namespace Caching
         public override bool TryGet(T1 key, out T2 val)
         {
             val = default;
-            return key is not null && TryGetCore(key, out val);
+            return key != null && TryGetCore(key, out val);
         }
 
         private bool TryGetCore(T1 key, out T2 val)
@@ -844,8 +844,6 @@ namespace Caching
         {
             // The task is started from the constructor and inherits the caller's ambient span through the execution context.
             // Detach it so each sweep is its own trace root (linked back to the creating trace) instead of a child of an unrelated request.
-            Activity.Current = null;
-
             while (!token.IsCancellationRequested)
             {
                 try
