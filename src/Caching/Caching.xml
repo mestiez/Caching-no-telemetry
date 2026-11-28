@@ -16,13 +16,6 @@
             Default is "default". Null or empty resets to the default.
             </summary>
         </member>
-        <member name="P:Caching.CacheBase`2.Telemetry">
-            <summary>
-            Telemetry settings for this cache instance. Metrics and spans are emitted through the Meter and ActivitySource
-            named in CacheTelemetryNames and cost effectively nothing until a collector subscribes.
-            Setting null restores the defaults.
-            </summary>
-        </member>
         <member name="P:Caching.CacheBase`2.Token">
             <summary>
             Cancellation token.
@@ -388,33 +381,6 @@
             measured from the start of the wait, so a shorter interval applies to the pending wait instead of the next one.
             </summary>
         </member>
-        <member name="M:Caching.CacheBase`2.RegisterTelemetry">
-            <summary>
-            Register with the process-wide gauges and capture the creation trace context. Called at the end of each constructor.
-            </summary>
-        </member>
-        <member name="M:Caching.CacheBase`2.FailOperation(System.String,System.Int64,System.Exception,System.Diagnostics.Activity)">
-            <summary>
-            Record a failed operation. Always returns false so it can be used as an exception filter without catching.
-            A KeyNotFoundException from Get is recorded as a miss, not an error.
-            </summary>
-        </member>
-        <member name="M:Caching.CacheBase`2.StartSweepActivity(System.DateTime,System.Int32)">
-            <summary>
-            Start the span for an expiration sweep. Sweeps that remove nothing produce no span, so the span is started
-            retroactively at the sweep start time once there is work. The span is a trace root linked to the trace that created the cache.
-            </summary>
-        </member>
-        <member name="M:Caching.CacheBase`2.FailSweep(System.Int64,System.Exception,System.Diagnostics.Activity)">
-            <summary>
-            Record a failed expiration sweep. Always returns false so it can be used as an exception filter.
-            </summary>
-        </member>
-        <member name="M:Caching.CacheBase`2.RecordActivityException(System.Diagnostics.Activity,System.Exception,System.String)">
-            <summary>
-            Mark a span as failed and attach an OpenTelemetry exception event. Always returns false so it can be used as an exception filter.
-            </summary>
-        </member>
         <member name="T:Caching.CacheEvents`2">
             <summary>
             Cache events.
@@ -503,13 +469,6 @@
         <member name="M:Caching.CacheEvents`2.OnDisposed(System.Object,System.EventArgs)">
             <summary>
             Invoke Disposed event.
-            </summary>
-        </member>
-        <member name="T:Caching.CacheInstrumentation">
-            <summary>
-            Process-wide Meter, ActivitySource, and instruments for the Caching library.
-            Instruments are created once. Observable gauges enumerate live cache instances through a weak registry
-            so an undisposed cache never leaks because of telemetry.
             </summary>
         </member>
         <member name="T:Caching.CacheOptions`1">
@@ -969,48 +928,6 @@
             Default cache name used when CacheBase.Name is not set.
             </summary>
         </member>
-        <member name="T:Caching.CacheTelemetrySettings">
-            <summary>
-            Per-cache telemetry settings.
-            Telemetry is emitted through the BCL Meter and ActivitySource named in CacheTelemetryNames and costs
-            effectively nothing until a collector subscribes. These settings are read on every operation and may be changed at any time.
-            </summary>
-        </member>
-        <member name="P:Caching.CacheTelemetrySettings.Enable">
-            <summary>
-            Master switch for this cache instance. When false, the instance emits no metrics and no spans.
-            Default is true.
-            </summary>
-        </member>
-        <member name="P:Caching.CacheTelemetrySettings.EnableMetrics">
-            <summary>
-            Emit metrics for this cache instance. Default is true.
-            </summary>
-        </member>
-        <member name="P:Caching.CacheTelemetrySettings.EnableTraces">
-            <summary>
-            Emit spans for this cache instance. Default is true.
-            </summary>
-        </member>
-        <member name="P:Caching.CacheTelemetrySettings.TraceLookups">
-            <summary>
-            Emit spans for pure in-memory lookups (Get, GetOrDefault, TryGet, Contains).
-            Lookups are always measured by metrics; spans on them are high volume and usually add noise rather than insight.
-            Default is false.
-            </summary>
-        </member>
-        <member name="P:Caching.CacheTelemetrySettings.RecordExceptionMessages">
-            <summary>
-            Record exception messages on spans. Exception messages from persistence drivers or value factories may contain keys,
-            file paths, or other data that should not leave the process, so only the exception type is recorded by default.
-            Default is false.
-            </summary>
-        </member>
-        <member name="M:Caching.CacheTelemetrySettings.#ctor">
-            <summary>
-            Instantiate.
-            </summary>
-        </member>
         <member name="T:Caching.DataEventArgs`2">
             <summary>
             Data event arguments.
@@ -1194,11 +1111,6 @@
         <member name="M:Caching.FIFOCache`2.Dispose(System.Boolean)">
             <summary>
             Dispose of the object. Do not use after disposal.
-            </summary>
-        </member>
-        <member name="T:Caching.ICacheTelemetrySource">
-            <summary>
-            Non-generic view of a cache instance used by the observable gauges.
             </summary>
         </member>
         <member name="T:Caching.IPersistenceDriver`2">

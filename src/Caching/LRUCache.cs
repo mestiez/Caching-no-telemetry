@@ -37,7 +37,6 @@ namespace Caching
             _Token = _TokenSource.Token;
 
             _ExpirationTaskInstance = Task.Run(() => ExpirationTask(_Token));
-            RegisterTelemetry();
         }
 
         /// <summary>
@@ -47,7 +46,8 @@ namespace Caching
         /// <param name="evictCount">Number to evict when capacity is reached.</param>
         /// <param name="persistence">Persistence driver.</param>
         /// <param name="comparer">Optional equality comparer for keys.</param>
-        public LRUCache(int capacity, int evictCount, IPersistenceDriver<T1, T2> persistence, IEqualityComparer<T1> comparer = null)
+        public LRUCache(int capacity, int evictCount, IPersistenceDriver<T1, T2> persistence,
+            IEqualityComparer<T1> comparer = null)
         {
             if (capacity < 1) throw new ArgumentOutOfRangeException(nameof(capacity));
             if (evictCount < 1) throw new ArgumentOutOfRangeException(nameof(evictCount));
@@ -64,7 +64,6 @@ namespace Caching
             _Token = _TokenSource.Token;
 
             _ExpirationTaskInstance = Task.Run(() => ExpirationTask(_Token));
-            RegisterTelemetry();
         }
 
         #endregion
@@ -172,22 +171,7 @@ namespace Caching
         /// <inheritdoc />
         public override async Task ClearAsync(CancellationToken cancellationToken = default)
         {
-            long start = OperationTimestamp();
-            Activity activity = StartOperationActivity(CacheTelemetryNames.OperationClear);
-
-            try
-            {
-                await ClearCoreAsync(cancellationToken).ConfigureAwait(false);
-                CompleteOperation(CacheTelemetryNames.OperationClear, start, CacheTelemetryNames.OutcomeSuccess, activity);
-            }
-            catch (Exception e) when (FailOperation(CacheTelemetryNames.OperationClear, start, e, activity))
-            {
-                throw;
-            }
-            finally
-            {
-                activity?.Dispose();
-            }
+            await ClearCoreAsync(cancellationToken).ConfigureAwait(false);
         }
 
         private async Task ClearCoreAsync(CancellationToken cancellationToken)
@@ -204,7 +188,8 @@ namespace Caching
 
             if (_Persistence != null)
             {
-                await InvokePersistenceAsync(CacheTelemetryNames.PersistenceClear, p => p.ClearAsync(cancellationToken)).ConfigureAwait(false);
+                await InvokePersistenceAsync(CacheTelemetryNames.PersistenceClear, p => p.ClearAsync(cancellationToken))
+                    .ConfigureAwait(false);
             }
 
             _Events?.OnCleared(this, EventArgs.Empty);
@@ -213,23 +198,7 @@ namespace Caching
         /// <inheritdoc />
         public override T2 Get(T1 key)
         {
-            long start = OperationTimestamp();
-            Activity activity = StartOperationActivity(CacheTelemetryNames.OperationGet, true);
-
-            try
-            {
-                T2 ret = GetCore(key);
-                CompleteOperation(CacheTelemetryNames.OperationGet, start, CacheTelemetryNames.OutcomeSuccess, activity);
-                return ret;
-            }
-            catch (Exception e) when (FailOperation(CacheTelemetryNames.OperationGet, start, e, activity))
-            {
-                throw;
-            }
-            finally
-            {
-                activity?.Dispose();
-            }
+            return GetCore(key);
         }
 
         private T2 GetCore(T1 key)
@@ -257,23 +226,7 @@ namespace Caching
         /// <inheritdoc />
         public override T2 GetOrDefault(T1 key, T2 defaultValue = default)
         {
-            long start = OperationTimestamp();
-            Activity activity = StartOperationActivity(CacheTelemetryNames.OperationGetOrDefault, true);
-
-            try
-            {
-                T2 ret = GetOrDefaultCore(key, defaultValue, out bool hit);
-                CompleteOperation(CacheTelemetryNames.OperationGetOrDefault, start, hit ? CacheTelemetryNames.OutcomeSuccess : CacheTelemetryNames.OutcomeMiss, activity);
-                return ret;
-            }
-            catch (Exception e) when (FailOperation(CacheTelemetryNames.OperationGetOrDefault, start, e, activity))
-            {
-                throw;
-            }
-            finally
-            {
-                activity?.Dispose();
-            }
+            return GetOrDefaultCore(key, defaultValue, out bool hit);
         }
 
         private T2 GetOrDefaultCore(T1 key, T2 defaultValue, out bool hit)
@@ -304,29 +257,7 @@ namespace Caching
         public override bool TryGet(T1 key, out T2 val)
         {
             val = default;
-            long start = OperationTimestamp();
-            Activity activity = StartOperationActivity(CacheTelemetryNames.OperationTryGet, true);
-
-            try
-            {
-                bool ret = TryGetCore(key, out val);
-                CompleteOperation(CacheTelemetryNames.OperationTryGet, start, ret ? CacheTelemetryNames.OutcomeSuccess : CacheTelemetryNames.OutcomeMiss, activity);
-                return ret;
-            }
-            catch (Exception e) when (FailOperation(CacheTelemetryNames.OperationTryGet, start, e, activity))
-            {
-                throw;
-            }
-            catch (Exception e) when (!(e is ObjectDisposedException))
-            {
-                // Try contract: report failure (already recorded above) as false instead of throwing. Disposal still throws.
-                val = default;
-                return false;
-            }
-            finally
-            {
-                activity?.Dispose();
-            }
+            return key is not null && TryGetCore(key, out val);
         }
 
         private bool TryGetCore(T1 key, out T2 val)
@@ -356,23 +287,7 @@ namespace Caching
         /// <inheritdoc />
         public override bool Contains(T1 key)
         {
-            long start = OperationTimestamp();
-            Activity activity = StartOperationActivity(CacheTelemetryNames.OperationContains, true);
-
-            try
-            {
-                bool ret = ContainsCore(key);
-                CompleteOperation(CacheTelemetryNames.OperationContains, start, ret ? CacheTelemetryNames.OutcomeSuccess : CacheTelemetryNames.OutcomeMiss, activity);
-                return ret;
-            }
-            catch (Exception e) when (FailOperation(CacheTelemetryNames.OperationContains, start, e, activity))
-            {
-                throw;
-            }
-            finally
-            {
-                activity?.Dispose();
-            }
+            return ContainsCore(key);
         }
 
         private bool ContainsCore(T1 key)
@@ -393,27 +308,14 @@ namespace Caching
         }
 
         /// <inheritdoc />
-        public override async Task AddReplaceAsync(T1 key, T2 val, DateTime? expiration = null, CancellationToken cancellationToken = default)
+        public override async Task AddReplaceAsync(T1 key, T2 val, DateTime? expiration = null,
+            CancellationToken cancellationToken = default)
         {
-            long start = OperationTimestamp();
-            Activity activity = StartOperationActivity(CacheTelemetryNames.OperationAddReplace);
-
-            try
-            {
-                await AddReplaceCoreAsync(key, val, expiration, cancellationToken).ConfigureAwait(false);
-                CompleteOperation(CacheTelemetryNames.OperationAddReplace, start, CacheTelemetryNames.OutcomeSuccess, activity);
-            }
-            catch (Exception e) when (FailOperation(CacheTelemetryNames.OperationAddReplace, start, e, activity))
-            {
-                throw;
-            }
-            finally
-            {
-                activity?.Dispose();
-            }
+            await AddReplaceCoreAsync(key, val, expiration, cancellationToken).ConfigureAwait(false);
         }
 
-        private async Task AddReplaceCoreAsync(T1 key, T2 val, DateTime? expiration, CancellationToken cancellationToken)
+        private async Task AddReplaceCoreAsync(T1 key, T2 val, DateTime? expiration,
+            CancellationToken cancellationToken)
         {
             ThrowIfDisposed();
             if (key == null) throw new ArgumentNullException(nameof(key));
@@ -449,9 +351,9 @@ namespace Caching
                 if (_Cache.Count >= Capacity)
                 {
                     var toEvict = _Cache.OrderBy(x => x.Value.LastUsedSequence)
-                                        .Take(EvictCount)
-                                        .Select(x => x.Key)
-                                        .ToList();
+                        .Take(EvictCount)
+                        .Select(x => x.Key)
+                        .ToList();
 
                     foreach (T1 evictKey in toEvict)
                     {
@@ -500,7 +402,8 @@ namespace Caching
             // Persistence and events outside the lock
             if (_Persistence != null)
             {
-                await InvokePersistenceAsync(CacheTelemetryNames.PersistenceWrite, p => p.WriteAsync(key, val, cancellationToken)).ConfigureAwait(false);
+                await InvokePersistenceAsync(CacheTelemetryNames.PersistenceWrite,
+                    p => p.WriteAsync(key, val, cancellationToken)).ConfigureAwait(false);
             }
 
             if (evictedKeys != null && evictedKeys.Count > 0)
@@ -509,9 +412,11 @@ namespace Caching
                 {
                     foreach (T1 evictKey in evictedKeys)
                     {
-                        await InvokePersistenceAsync(CacheTelemetryNames.PersistenceDelete, p => p.DeleteAsync(evictKey, cancellationToken)).ConfigureAwait(false);
+                        await InvokePersistenceAsync(CacheTelemetryNames.PersistenceDelete,
+                            p => p.DeleteAsync(evictKey, cancellationToken)).ConfigureAwait(false);
                     }
                 }
+
                 _Events?.OnEvicted(this, evictedKeys);
             }
 
@@ -541,23 +446,7 @@ namespace Caching
         /// <inheritdoc />
         public override T2 GetOrAdd(T1 key, Func<T1, T2> valueFactory, DateTime? expiration = null)
         {
-            long start = OperationTimestamp();
-            Activity activity = StartOperationActivity(CacheTelemetryNames.OperationGetOrAdd);
-
-            try
-            {
-                T2 ret = GetOrAddCore(key, valueFactory, expiration);
-                CompleteOperation(CacheTelemetryNames.OperationGetOrAdd, start, CacheTelemetryNames.OutcomeSuccess, activity);
-                return ret;
-            }
-            catch (Exception e) when (FailOperation(CacheTelemetryNames.OperationGetOrAdd, start, e, activity))
-            {
-                throw;
-            }
-            finally
-            {
-                activity?.Dispose();
-            }
+            return GetOrAddCore(key, valueFactory, expiration);
         }
 
         private T2 GetOrAddCore(T1 key, Func<T1, T2> valueFactory, DateTime? expiration)
@@ -594,28 +483,15 @@ namespace Caching
         }
 
         /// <inheritdoc />
-        public override async Task<T2> GetOrAddAsync(T1 key, Func<T1, Task<T2>> valueFactory, DateTime? expiration = null, CancellationToken cancellationToken = default)
+        public override async Task<T2> GetOrAddAsync(T1 key, Func<T1, Task<T2>> valueFactory,
+            DateTime? expiration = null, CancellationToken cancellationToken = default)
         {
-            long start = OperationTimestamp();
-            Activity activity = StartOperationActivity(CacheTelemetryNames.OperationGetOrAdd);
-
-            try
-            {
-                T2 ret = await GetOrAddCoreAsync(key, valueFactory, expiration, cancellationToken).ConfigureAwait(false);
-                CompleteOperation(CacheTelemetryNames.OperationGetOrAdd, start, CacheTelemetryNames.OutcomeSuccess, activity);
-                return ret;
-            }
-            catch (Exception e) when (FailOperation(CacheTelemetryNames.OperationGetOrAdd, start, e, activity))
-            {
-                throw;
-            }
-            finally
-            {
-                activity?.Dispose();
-            }
+            return await GetOrAddCoreAsync(key, valueFactory, expiration, cancellationToken)
+                .ConfigureAwait(false);
         }
 
-        private async Task<T2> GetOrAddCoreAsync(T1 key, Func<T1, Task<T2>> valueFactory, DateTime? expiration, CancellationToken cancellationToken)
+        private async Task<T2> GetOrAddCoreAsync(T1 key, Func<T1, Task<T2>> valueFactory, DateTime? expiration,
+            CancellationToken cancellationToken)
         {
             ThrowIfDisposed();
             if (key == null) throw new ArgumentNullException(nameof(key));
@@ -663,25 +539,10 @@ namespace Caching
         }
 
         /// <inheritdoc />
-        public override T2 AddOrUpdate(T1 key, T2 addValue, Func<T1, T2, T2> updateValueFactory, DateTime? expiration = null)
+        public override T2 AddOrUpdate(T1 key, T2 addValue, Func<T1, T2, T2> updateValueFactory,
+            DateTime? expiration = null)
         {
-            long start = OperationTimestamp();
-            Activity activity = StartOperationActivity(CacheTelemetryNames.OperationAddOrUpdate);
-
-            try
-            {
-                T2 ret = AddOrUpdateCore(key, addValue, updateValueFactory, expiration);
-                CompleteOperation(CacheTelemetryNames.OperationAddOrUpdate, start, CacheTelemetryNames.OutcomeSuccess, activity);
-                return ret;
-            }
-            catch (Exception e) when (FailOperation(CacheTelemetryNames.OperationAddOrUpdate, start, e, activity))
-            {
-                throw;
-            }
-            finally
-            {
-                activity?.Dispose();
-            }
+            return AddOrUpdateCore(key, addValue, updateValueFactory, expiration);
         }
 
         private T2 AddOrUpdateCore(T1 key, T2 addValue, Func<T1, T2, T2> updateValueFactory, DateTime? expiration)
@@ -727,34 +588,22 @@ namespace Caching
         }
 
         /// <inheritdoc />
-        public override async Task<T2> AddOrUpdateAsync(T1 key, T2 addValue, Func<T1, T2, Task<T2>> updateValueFactory, DateTime? expiration = null, CancellationToken cancellationToken = default)
+        public override async Task<T2> AddOrUpdateAsync(T1 key, T2 addValue, Func<T1, T2, Task<T2>> updateValueFactory,
+            DateTime? expiration = null, CancellationToken cancellationToken = default)
         {
-            long start = OperationTimestamp();
-            Activity activity = StartOperationActivity(CacheTelemetryNames.OperationAddOrUpdate);
-
-            try
-            {
-                T2 ret = await AddOrUpdateCoreAsync(key, addValue, updateValueFactory, expiration, cancellationToken).ConfigureAwait(false);
-                CompleteOperation(CacheTelemetryNames.OperationAddOrUpdate, start, CacheTelemetryNames.OutcomeSuccess, activity);
-                return ret;
-            }
-            catch (Exception e) when (FailOperation(CacheTelemetryNames.OperationAddOrUpdate, start, e, activity))
-            {
-                throw;
-            }
-            finally
-            {
-                activity?.Dispose();
-            }
+            return await AddOrUpdateCoreAsync(key, addValue, updateValueFactory, expiration, cancellationToken)
+                .ConfigureAwait(false);
         }
 
-        private async Task<T2> AddOrUpdateCoreAsync(T1 key, T2 addValue, Func<T1, T2, Task<T2>> updateValueFactory, DateTime? expiration, CancellationToken cancellationToken)
+        private async Task<T2> AddOrUpdateCoreAsync(T1 key, T2 addValue, Func<T1, T2, Task<T2>> updateValueFactory,
+            DateTime? expiration, CancellationToken cancellationToken)
         {
             ThrowIfDisposed();
             if (key == null) throw new ArgumentNullException(nameof(key));
             if (updateValueFactory == null) throw new ArgumentNullException(nameof(updateValueFactory));
 
-            await WaitAtomicLockAsync(CacheTelemetryNames.OperationAddOrUpdate, cancellationToken).ConfigureAwait(false);
+            await WaitAtomicLockAsync(CacheTelemetryNames.OperationAddOrUpdate, cancellationToken)
+                .ConfigureAwait(false);
             try
             {
                 T2 resultValue;
@@ -772,7 +621,8 @@ namespace Caching
 
                 if (exists)
                 {
-                    resultValue = await InvokeValueFactoryAsync(() => updateValueFactory(key, existingValue)).ConfigureAwait(false);
+                    resultValue = await InvokeValueFactoryAsync(() => updateValueFactory(key, existingValue))
+                        .ConfigureAwait(false);
                 }
                 else
                 {
@@ -797,22 +647,7 @@ namespace Caching
         /// <inheritdoc />
         public override async Task RemoveAsync(T1 key, CancellationToken cancellationToken = default)
         {
-            long start = OperationTimestamp();
-            Activity activity = StartOperationActivity(CacheTelemetryNames.OperationRemove);
-
-            try
-            {
-                bool ret = await RemoveCoreAsync(key, cancellationToken).ConfigureAwait(false);
-                CompleteOperation(CacheTelemetryNames.OperationRemove, start, ret ? CacheTelemetryNames.OutcomeSuccess : CacheTelemetryNames.OutcomeMiss, activity);
-            }
-            catch (Exception e) when (FailOperation(CacheTelemetryNames.OperationRemove, start, e, activity))
-            {
-                throw;
-            }
-            finally
-            {
-                activity?.Dispose();
-            }
+            await RemoveCoreAsync(key, cancellationToken).ConfigureAwait(false);
         }
 
         private async Task<bool> RemoveCoreAsync(T1 key, CancellationToken cancellationToken)
@@ -843,8 +678,10 @@ namespace Caching
             {
                 if (_Persistence != null)
                 {
-                    await InvokePersistenceAsync(CacheTelemetryNames.PersistenceDelete, p => p.DeleteAsync(key, cancellationToken)).ConfigureAwait(false);
+                    await InvokePersistenceAsync(CacheTelemetryNames.PersistenceDelete,
+                        p => p.DeleteAsync(key, cancellationToken)).ConfigureAwait(false);
                 }
+
                 _Events?.OnRemoved(this, new DataEventArgs<T1, T2>(key, val));
             }
 
@@ -855,29 +692,7 @@ namespace Caching
         public override bool TryRemove(T1 key, out T2 val)
         {
             val = default;
-            long start = OperationTimestamp();
-            Activity activity = StartOperationActivity(CacheTelemetryNames.OperationTryRemove);
-
-            try
-            {
-                bool ret = TryRemoveCore(key, out val);
-                CompleteOperation(CacheTelemetryNames.OperationTryRemove, start, ret ? CacheTelemetryNames.OutcomeSuccess : CacheTelemetryNames.OutcomeMiss, activity);
-                return ret;
-            }
-            catch (Exception e) when (FailOperation(CacheTelemetryNames.OperationTryRemove, start, e, activity))
-            {
-                throw;
-            }
-            catch (Exception e) when (!(e is ObjectDisposedException))
-            {
-                // Try contract: report failure (already recorded above) as false instead of throwing. Disposal still throws.
-                val = default;
-                return false;
-            }
-            finally
-            {
-                activity?.Dispose();
-            }
+            return TryRemoveCore(key, out val);
         }
 
         private bool TryRemoveCore(T1 key, out T2 val)
@@ -912,7 +727,8 @@ namespace Caching
             if (existed)
             {
                 if (_Persistence != null)
-                    InvokePersistenceAsync(CacheTelemetryNames.PersistenceDelete, p => p.DeleteAsync(key)).GetAwaiter().GetResult();
+                    InvokePersistenceAsync(CacheTelemetryNames.PersistenceDelete, p => p.DeleteAsync(key)).GetAwaiter()
+                        .GetResult();
                 _Events?.OnRemoved(this, new DataEventArgs<T1, T2>(key, node));
                 val = node.Data;
                 return true;
@@ -943,23 +759,7 @@ namespace Caching
         /// <inheritdoc />
         public override async Task PrepopulateAsync(CancellationToken cancellationToken = default)
         {
-            long start = OperationTimestamp();
-            Activity activity = StartOperationActivity(CacheTelemetryNames.OperationPrepopulate);
-
-            try
-            {
-                int ret = await PrepopulateCoreAsync(cancellationToken).ConfigureAwait(false);
-                RecordPrepopulated(ret, activity);
-                CompleteOperation(CacheTelemetryNames.OperationPrepopulate, start, CacheTelemetryNames.OutcomeSuccess, activity);
-            }
-            catch (Exception e) when (FailOperation(CacheTelemetryNames.OperationPrepopulate, start, e, activity))
-            {
-                throw;
-            }
-            finally
-            {
-                activity?.Dispose();
-            }
+            await PrepopulateCoreAsync(cancellationToken).ConfigureAwait(false);
         }
 
         private async Task<int> PrepopulateCoreAsync(CancellationToken cancellationToken)
@@ -968,7 +768,9 @@ namespace Caching
             if (_Persistence == null)
                 throw new InvalidOperationException("No persistence driver has been defined for the cache.");
 
-            List<T1> keys = await InvokePersistenceAsync(CacheTelemetryNames.PersistenceEnumerate, p => p.EnumerateAsync(cancellationToken)).ConfigureAwait(false);
+            List<T1> keys =
+                await InvokePersistenceAsync(CacheTelemetryNames.PersistenceEnumerate,
+                    p => p.EnumerateAsync(cancellationToken)).ConfigureAwait(false);
 
             int loaded = 0;
 
@@ -981,7 +783,8 @@ namespace Caching
                     cancellationToken.ThrowIfCancellationRequested();
 
                     T1 key = keys[i];
-                    T2 data = await InvokePersistenceAsync(CacheTelemetryNames.PersistenceGet, p => p.GetAsync(key, cancellationToken)).ConfigureAwait(false);
+                    T2 data = await InvokePersistenceAsync(CacheTelemetryNames.PersistenceGet,
+                        p => p.GetAsync(key, cancellationToken)).ConfigureAwait(false);
                     DataNode<T2> node = new DataNode<T2>(data);
                     long valueSize = MaxMemoryBytes > 0 ? EstimateSize(data) : 0;
 
@@ -1048,87 +851,66 @@ namespace Caching
                 try
                 {
                     await WaitForNextSweepAsync(token).ConfigureAwait(false);
-
-                    long sweepStart = Stopwatch.GetTimestamp();
-                    DateTime sweepStartUtc = DateTime.UtcNow;
-                    Activity sweepActivity = null;
                     Exception sweepFailure = null;
 
-                    try
+                    List<KeyValuePair<T1, DataNode<T2>>> expired = null;
+
+                    lock (_CacheLock)
                     {
-                        List<KeyValuePair<T1, DataNode<T2>>> expired = null;
+                        if (_Cache == null) continue;
 
-                        lock (_CacheLock)
-                        {
-                            if (_Cache == null) continue;
-
-                            expired = _Cache.Where(
-                                c => c.Value.Expiration != null && c.Value.Expiration.Value < DateTime.UtcNow)
-                                .ToList();
-
-                            if (expired != null && expired.Count > 0)
-                            {
-                                foreach (KeyValuePair<T1, DataNode<T2>> entry in expired)
-                                {
-                                    _Cache.Remove(entry.Key);
-
-                                    if (MaxMemoryBytes > 0)
-                                    {
-                                        CurrentMemoryBytes -= EstimateSize(entry.Value.Data);
-                                    }
-                                }
-
-                                RecordExpirations(expired.Count);
-                            }
-                        }
+                        expired = _Cache.Where(c =>
+                                c.Value.Expiration != null && c.Value.Expiration.Value < DateTime.UtcNow)
+                            .ToList();
 
                         if (expired != null && expired.Count > 0)
                         {
-                            sweepActivity = StartSweepActivity(sweepStartUtc, expired.Count);
-
-                            // Each entry is processed independently: a failing persistence delete or Expired handler is
-                            // recorded and the remaining entries are still processed. There is no caller to rethrow to.
                             foreach (KeyValuePair<T1, DataNode<T2>> entry in expired)
                             {
-                                if (_Persistence != null)
-                                {
-                                    try
-                                    {
-                                        await InvokePersistenceAsync(CacheTelemetryNames.PersistenceDelete, p => p.DeleteAsync(entry.Key, token)).ConfigureAwait(false);
-                                    }
-                                    catch (OperationCanceledException) when (token.IsCancellationRequested)
-                                    {
-                                        break;
-                                    }
-                                    catch (Exception e)
-                                    {
-                                        if (sweepFailure == null) sweepFailure = e;
-                                    }
-                                }
+                                _Cache.Remove(entry.Key);
 
+                                if (MaxMemoryBytes > 0)
+                                {
+                                    CurrentMemoryBytes -= EstimateSize(entry.Value.Data);
+                                }
+                            }
+
+                            RecordExpirations(expired.Count);
+                        }
+                    }
+
+                    if (expired != null && expired.Count > 0)
+                    {
+                        // Each entry is processed independently: a failing persistence delete or Expired handler is
+                        // recorded and the remaining entries are still processed. There is no caller to rethrow to.
+                        foreach (KeyValuePair<T1, DataNode<T2>> entry in expired)
+                        {
+                            if (_Persistence != null)
+                            {
                                 try
                                 {
-                                    _Events?.OnExpired(this, entry.Key);
+                                    await InvokePersistenceAsync(CacheTelemetryNames.PersistenceDelete,
+                                        p => p.DeleteAsync(entry.Key, token)).ConfigureAwait(false);
+                                }
+                                catch (OperationCanceledException) when (token.IsCancellationRequested)
+                                {
+                                    break;
                                 }
                                 catch (Exception e)
                                 {
                                     if (sweepFailure == null) sweepFailure = e;
                                 }
                             }
-                        }
 
-                        if (sweepFailure != null)
-                            FailSweep(sweepStart, sweepFailure, sweepActivity);
-                        else
-                            CompleteSweep(sweepStart, sweepActivity);
-                    }
-                    catch (Exception e) when (FailSweep(sweepStart, e, sweepActivity))
-                    {
-                        throw;
-                    }
-                    finally
-                    {
-                        sweepActivity?.Dispose();
+                            try
+                            {
+                                _Events?.OnExpired(this, entry.Key);
+                            }
+                            catch (Exception e)
+                            {
+                                if (sweepFailure == null) sweepFailure = e;
+                            }
+                        }
                     }
                 }
                 catch (OperationCanceledException) when (token.IsCancellationRequested)
@@ -1161,8 +943,12 @@ namespace Caching
                 {
                     _ExpirationTaskInstance?.Wait(TimeSpan.FromSeconds(2));
                 }
-                catch (TaskCanceledException) { }
-                catch (AggregateException) { }
+                catch (TaskCanceledException)
+                {
+                }
+                catch (AggregateException)
+                {
+                }
 
                 // Thread-safe disposal: hold lock for entire cleanup
                 lock (_CacheLock)
@@ -1174,8 +960,6 @@ namespace Caching
                     EvictCount = 0;
                     _disposed = true;
                 }
-
-                UnregisterTelemetry();
 
                 _Events?.OnDisposed(this, EventArgs.Empty);
                 _Events = null;

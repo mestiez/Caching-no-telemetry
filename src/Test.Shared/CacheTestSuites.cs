@@ -36,7 +36,6 @@ namespace Test.Shared
                     AsyncAndConcurrencySuite(),
                     DisposalSuite(),
                     ResilienceSuite(),
-                    CacheTelemetryTestSuite.Suite()
                 };
             }
         }
